@@ -1,21 +1,56 @@
-# I killed my own trading strategy, then found the survivor was smaller than my rounding
+<div align="center">
 
-A pre-registered falsification test on 49,161 trades, and what it found about the
-part that survived.
+# kill-test
+
+**A pre-registered falsification test on 49,161 trades, and what it found about the part that survived.**
+
+![verdict](https://img.shields.io/badge/verdict-KILLED-DC143C)
+![sample](https://img.shields.io/badge/sample-49%2C161_trades-DC143C)
+![reproducer](https://img.shields.io/badge/reproducer-stdlib_only-DC143C)
+![python](https://img.shields.io/badge/python-3.9%2B-DC143C)
+![execution](https://img.shields.io/badge/execution-paper_only-DC143C)
+
+*I killed my own trading strategy, then found the survivor was smaller than my rounding.*
+
+</div>
 
 ---
 
-## The short version
+## Why this exists
 
 I had a strategy that looked good on a forward paper book: order-block retests on
-NQ futures, positive expectancy, several hundred trades.
+NQ futures, positive expectancy, both legs green, every number on the dashboard
+telling me to ship it.
 
 I wrote down kill criteria **before** running the test, replicated it over 14 years
 of history, and it failed. Then the interesting part: the piece that *did* survive
 turned out to be smaller than the uncertainty created by an arbitrary
 implementation detail I hadn't known was load-bearing.
 
-Both halves are in this repo, with the scripts.
+Most public strategy repos exist to show something that worked. This one exists
+because the negative result *is* the result — pre-registration, kill rules, what
+died, and why the thing that survived doesn't get to be called an edge either.
+Both halves are here, with the scripts that produced them, unedited.
+
+## The method, in one picture
+
+```mermaid
+flowchart TD
+    A["Forward paper book<br/>1,359 trades, both legs green"] --> B["Pre-register kill criteria<br/>in the script header, before running"]
+    B --> C["Replicate over 2010–2023<br/>49,161 trades, 4,127 sessions"]
+    C --> D{"Kill criteria"}
+    D -->|"2 of 3 fired"| E["KILLED<br/>2010–2018 mean R −0.1150,<br/>CI excludes 0 on the negative side"]
+    E --> F["Pre-specified session split<br/>RTH vs overnight"]
+    F --> G["Survivor: RTH positive<br/>in 13 of 14 years"]
+    G --> H["Tie-break sensitivity<br/>4 equally defensible orderings"]
+    H --> I["Effect +0.0248R vs spread 0.0264R<br/>smaller than the convention that measured it"]
+
+    classDef killed stroke:#DC143C,stroke-width:2px;
+    class E,I killed;
+```
+
+Three cheap steps, none clever: pre-register, replicate out of era, then measure
+how much of the survivor is implementation choice rather than signal.
 
 ---
 
@@ -61,7 +96,7 @@ from the inside.
 ## 2. The part that survived, and why I don't trust it either
 
 Splitting by session (this split was written into the script before the run, not
-found afterwards):
+found afterwards — [`rth_era.py`](scripts/rth_era.py)):
 
 | | 2010–2018 | 2019–2023 |
 |---|---|---|
@@ -115,8 +150,8 @@ signal smaller and left the arbitrariness intact.
 > `rowid`. Because the file was sorted by `(entry_time, strategy)`, that made the
 > "rowid" rule *identical* to the "strategy" rule — two of four comparisons
 > silently collapsed and the spread came out 10% too narrow, with no error raised.
-> The script now ships the real `rowid` and asserts that the rules produce
-> distinct answers. A measurement of arbitrariness is worthless if the measurement
+> The script now ships the real `rowid` and checks that the rules produce
+> distinct answers, printing a loud warning if they ever collapse again. A measurement of arbitrariness is worthless if the measurement
 > is itself arbitrary in a way you didn't notice.
 
 ---
@@ -148,15 +183,20 @@ Needs only Python 3.9+ and the stdlib. No dependencies, no market data, no
 private repo. The trade rows are included.
 
 ```bash
+git clone https://github.com/insomniac-asif/kill-test
+cd kill-test
 python scripts/tiebreak_standalone.py
 ```
 
-It ships `data/forward_trades.csv` — 1,359 closed paper trades, columns
+It ships [`data/forward_trades.csv`](data/forward_trades.csv) — 1,359 closed
+paper trades, columns
 `rowid, entry_time, exit_time, instrument, strategy, direction, r_multiple`.
 Prices, contract counts, dollar P&L and account state are deliberately omitted:
 none of them are needed for the arithmetic.
 
-This reproduces the headline number exactly, including the 1.06 ratio.
+This reproduces the headline number exactly, including the 1.06 ratio. The CSV
+is a point-in-time snapshot (2026-08-05); [`NOTES.md`](NOTES.md) explains why a
+fresher export would move the numbers and which direction that cuts.
 
 ### Evidence of method — the 14-year kill test
 
@@ -168,9 +208,9 @@ scripts/tiebreak_sensitivity.py   # the original, against the live ledger
 
 **These will not run for you as-is.** They import from a private futures repo and
 read a licensed NQ bar history I can't redistribute. They are here verbatim — the
-pre-registration header, the kill criteria, the exact semantics — so the method
-can be read and criticised, not so it can be executed. Their outputs are quoted
-above unedited.
+pre-registration header, the kill criteria, the exact semantics, the absolute
+paths — so the method can be read and criticised, not so it can be executed.
+Their outputs are quoted above unedited.
 
 I'd rather ship an honest unrunnable script than a cleaned-up one that no longer
 matches what actually produced the numbers.
@@ -192,6 +232,11 @@ at a strict risk budget. Zones are re-derived from bars rather than read from th
 outcome-selected zone table. The 2024–2025 window is excluded because those years
 are RTH-only in the data and would silently change what "overnight" means.
 
+No licence is declared, so default copyright applies. Read it, check the
+arithmetic, argue with the method — that's the point of publishing it.
+
 ---
 
 *Everything here is paper. No real-money execution is or was enabled.*
+
+Part of [Absent Born Labs](https://absentbornlabs.org) · more at [github.com/insomniac-asif](https://github.com/insomniac-asif)
